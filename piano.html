@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1b1b1f">
+<title>Piano</title>
+<meta name="claude:search" content="A lightweight playable virtual piano keyboard for phone and desktop. Tap or slide across labeled white keys to hear a short, simple tone. A mini overview of the full 88-key piano at the top can be dragged to slide the playable keyboard note by note, with arrow buttons to jump an octave.">
+<style>
+  :root { --bg:#1b1b1f; --panel:#2a2a31; --accent:#e8a33d; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body {
+    height:100%; background:var(--bg); overflow:hidden; overscroll-behavior:none;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent; touch-action:none;
+    font-family:system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #app {
+    position:fixed; inset:0; display:flex; flex-direction:column; justify-content:center;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Top bar: octave buttons + mini map */
+  #bar { flex:0 0 clamp(44px, 17vh, 76px); display:flex; gap:8px; padding:8px 8px 6px; }
+  .btn {
+    flex:0 0 clamp(44px, 8vw, 64px); border:0; border-radius:10px;
+    background:var(--panel); color:#eee; font-size:20px; cursor:pointer;
+  }
+  .btn:active { background:#3d3d47; }
+  .btn:disabled { opacity:.3; }
+  #map { flex:1; position:relative; border-radius:6px; overflow:hidden; background:#000; cursor:grab; }
+  #map .mw { position:absolute; top:0; bottom:0; background:#d9d9d9; border-right:1px solid #8a8a8a; }
+  #map .mb { position:absolute; top:0; height:58%; background:#111; z-index:1; }
+  #win {
+    position:absolute; top:0; bottom:0; z-index:2; border:2px solid var(--accent); border-radius:5px;
+    background:rgba(232,163,61,.28);
+    display:flex; align-items:flex-end; justify-content:center; white-space:nowrap;
+    font-size:11px; font-weight:700; color:#000; padding-bottom:2px; pointer-events:none;
+  }
+
+  /* Main keyboard: a window onto one long 88-key strip that slides sideways */
+  #kb {
+    flex:0 1 var(--kh, 100vh); min-height:0; position:relative; overflow:hidden;
+    margin:0 8px 8px;
+  }
+  #strip { position:absolute; top:0; bottom:0; left:0; }
+  .anim #strip { transition:transform .15s ease-out; }
+  .anim #win { transition:left .15s ease-out; }
+  .w {
+    position:absolute; top:0; bottom:0; background:linear-gradient(#ececec, #fff 18%);
+    border:1px solid #8c8c8c; border-top:0; border-radius:0 0 7px 7px;
+    display:flex; align-items:flex-end; justify-content:center; padding-bottom:10px;
+    color:#777; font-size:clamp(11px, 2.1vw, 16px);
+  }
+  .w.c { color:#111; font-weight:700; }
+  .b {
+    position:absolute; top:0; height:60%; z-index:2; border-radius:0 0 5px 5px;
+    background:linear-gradient(#3a3a3a, #0c0c0c); box-shadow:0 3px 4px rgba(0,0,0,.45);
+  }
+  .w.on { background:#ffd790; }
+  .b.on { background:#b07418; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <button class="btn" id="down" aria-label="Octave down">&#9664;</button>
+    <div id="map"><div id="win"></div></div>
+    <button class="btn" id="up" aria-label="Octave up">&#9654;</button>
+  </div>
+  <div id="kb"><div id="strip"></div></div>
+</div>
+
+<script>
+(() => {
+  const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const isWhite = m => [0,2,4,5,7,9,11].includes(m % 12);
+  const nameOf = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+  const LOW = 21, HIGH = 108;                 // A0 .. C8 (full 88-key piano)
+  const WHITES = [];
+  for (let m = LOW; m <= HIGH; m++) if (isWhite(m)) WHITES.push(m);
+  const TOTAL = WHITES.length;                // 52
+
+  const app = document.getElementById('app');
+  const kb = document.getElementById('kb');
+  const strip = document.getElementById('strip');
+  const map = document.getElementById('map');
+  const win = document.getElementById('win');
+  const btnUp = document.getElementById('up');
+  const btnDown = document.getElementById('down');
+
+  let visible = 15;                           // white keys on screen (15 landscape, 8 portrait)
+  let pos = 23;                               // index of the leftmost white key (23 = C4)
+  try {
+    const saved = localStorage.getItem('piano-start');
+    const oldOct = localStorage.getItem('piano-octave');   // from the first version
+    if (saved !== null) pos = +saved;
+    else if (oldOct !== null) pos = 2 + 7 * (+oldOct - 1);
+  } catch (e) {}
+
+  // ---------- Audio ----------
+  let ctx, master, silentEl;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  // A short silent WAV. Playing it on a loop puts iOS into "media playback" mode,
+  // so the sound comes through even when the ringer switch is on silent.
+  function silentWavUrl() {
+    const n = 4000, v = new DataView(new ArrayBuffer(44 + n));
+    const s = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVE'); s(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
+  }
+
+  function audio() {
+    if (!ctx) {
+      if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
+      if (isIOS) {
+        silentEl = document.createElement('audio');
+        silentEl.src = silentWavUrl();
+        silentEl.loop = true;
+        silentEl.setAttribute('playsinline', '');
+        silentEl.setAttribute('x-webkit-airplay', 'deny');
+      }
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      const comp = ctx.createDynamicsCompressor();
+      master = ctx.createGain();
+      master.gain.value = 0.55;
+      master.connect(comp).connect(ctx.destination);
+    }
+    if (silentEl && silentEl.paused) silentEl.play().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume();
+    return ctx;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && silentEl) silentEl.pause();
+  });
+
+  function noteOn(midi) {
+    const c = audio(), t = c.currentTime;
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    // Low notes ring a bit longer than high ones, like a real string.
+    const tau = 0.12 + 0.45 * Math.max(0, 100 - midi) / 70;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.005);
+    g.gain.setTargetAtTime(0, t + 0.005, tau);
+    const o1 = c.createOscillator(); o1.type = 'triangle'; o1.frequency.value = f;
+    const o2 = c.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2;
+    const g2 = c.createGain(); g2.gain.value = 0.18;
+    o1.connect(g); o2.connect(g2).connect(g); g.connect(master);
+    const end = t + tau * 8;
+    for (const o of [o1, o2]) { o.start(t); o.stop(end); }
+    return { g, oscs: [o1, o2] };
+  }
+
+  function noteOff(v) {
+    const t = ctx.currentTime;
+    v.g.gain.cancelScheduledValues(t);
+    v.g.gain.setTargetAtTime(0, t, 0.045);
+    for (const o of v.oscs) { try { o.stop(t + 0.35); } catch (e) {} }
+  }
+
+  // ---------- Build keys (once) ----------
+  function buildKeys(container, white, black, labels) {
+    const ww = 100 / TOTAL;
+    let wi = 0;
+    for (let m = LOW; m <= HIGH; m++) {
+      const el = document.createElement('div');
+      if (isWhite(m)) {
+        el.className = white + (labels && m % 12 === 0 ? ' c' : '');
+        el.style.left = (wi * ww) + '%';
+        el.style.width = ww + '%';
+        if (labels) el.textContent = nameOf(m);
+        wi++;
+      } else {
+        el.className = black;
+        el.style.left = (wi * ww - ww * 0.3) + '%';
+        el.style.width = (ww * 0.6) + '%';
+      }
+      if (labels) el.dataset.midi = m;
+      container.appendChild(el);
+    }
+  }
+  buildKeys(map, 'mw', 'mb', false);
+  buildKeys(strip, 'w', 'b', true);
+
+  // ---------- Position / layout ----------
+  const maxPos = () => TOTAL - visible;
+  const clamp = p => Math.max(0, Math.min(maxPos(), p));
+
+  function render() {
+    strip.style.transform = `translateX(${-pos / TOTAL * 100}%)`;
+    win.style.left = (pos / TOTAL * 100) + '%';
+    win.style.width = (visible / TOTAL * 100) + '%';
+    const first = Math.round(pos);
+    win.textContent = nameOf(WHITES[first]) + '–' + nameOf(WHITES[first + visible - 1]);
+    btnDown.disabled = pos <= 0;
+    btnUp.disabled = pos >= maxPos();
+  }
+
+  function setPos(p, animate, snap) {
+    p = clamp(p);
+    if (snap) p = Math.round(p);
+    app.classList.toggle('anim', !!animate);
+    pos = p;
+    render();
+    if (snap) { try { localStorage.setItem('piano-start', pos); } catch (e) {} }
+  }
+
+  function layout() {
+    const landscape = innerWidth > innerHeight;
+    visible = landscape ? 15 : 8;
+    strip.style.width = (TOTAL / visible * 100) + '%';
+    // Phone in landscape: keys use all the height. Portrait / desktop: cap key length
+    // at a piano-like proportion and centre the instrument vertically.
+    const keyW = (kb.clientWidth || innerWidth) / visible;
+    const phoneLandscape = landscape && innerHeight < 500;
+    kb.style.setProperty('--kh', phoneLandscape ? '100vh' : Math.round(keyW * 5.5) + 'px');
+    setPos(pos, false, true);
+  }
+
+  // ---------- Keyboard touch / mouse ----------
+  const active = new Map();                   // pointerId -> { el, voice }
+
+  function keyAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    return el && strip.contains(el) && el.dataset.midi ? el : null;
+  }
+  function press(id, el) {
+    el.classList.add('on');
+    active.set(id, { el, voice: noteOn(+el.dataset.midi) });
+  }
+  function release(id) {
+    const a = active.get(id);
+    if (!a) return;
+    active.delete(id);
+    noteOff(a.voice);
+    if (![...active.values()].some(o => o.el === a.el)) a.el.classList.remove('on');
+  }
+  function releaseAll() { for (const id of [...active.keys()]) release(id); }
+
+  kb.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    kb.setPointerCapture(e.pointerId);
+    const el = keyAt(e.clientX, e.clientY);
+    if (el) press(e.pointerId, el);
+  });
+  kb.addEventListener('pointermove', e => {
+    if (!active.has(e.pointerId)) return;
+    const el = keyAt(e.clientX, e.clientY);
+    if (el && el !== active.get(e.pointerId).el) {  // glissando: slide onto a new key
+      release(e.pointerId);
+      press(e.pointerId, el);
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    kb.addEventListener(type, e => release(e.pointerId));
+  }
+  addEventListener('blur', releaseAll);
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- Range controls ----------
+  btnDown.addEventListener('click', () => setPos(pos - 7, true, true));   // one octave
+  btnUp.addEventListener('click', () => setPos(pos + 7, true, true));
+  addEventListener('keydown', e => {                                     // one key (Shift: octave)
+    const step = e.shiftKey ? 7 : 1;
+    if (e.key === 'ArrowLeft') setPos(pos - step, true, true);
+    if (e.key === 'ArrowRight') setPos(pos + step, true, true);
+  });
+
+  // Mini map: drag to slide the keyboard note by note; tap to jump there.
+  let grab = null;
+  const mapIndex = x => {
+    const r = map.getBoundingClientRect();
+    return (x - r.left) / r.width * TOTAL;
+  };
+  map.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    map.setPointerCapture(e.pointerId);
+    const idx = mapIndex(e.clientX);
+    const inside = idx >= pos && idx <= pos + visible;
+    grab = inside ? idx - pos : visible / 2;
+    if (!inside) setPos(idx - grab, true, false);   // tap outside: glide there
+  });
+  map.addEventListener('pointermove', e => {
+    if (grab === null) return;
+    setPos(mapIndex(e.clientX) - grab, false, false);
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    map.addEventListener(type, () => {
+      if (grab === null) return;
+      grab = null;
+      setPos(pos, true, true);                        // settle on the nearest white key
+    });
+  }
+
+  addEventListener('resize', layout);
+  layout();
+})();
+</script>
+</body>
+</html>

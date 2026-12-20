@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mom's Kitchen Planner</title>
+<meta name="claude:search" content="An overhead floor-plan planner for redesigning a kitchen and dining room. Drag cabinets, appliances, an island and dining furniture onto a to-scale plan, rotate and resize them, take out interior walls, and see warnings for tight walkways. Similar to a simple room or kitchen layout designer.">
+<style>
+  :root{
+    --bg:#f3f0e9; --panel:#fbfaf7; --ink:#25272c; --muted:#70737a; --line:#e3ddd1;
+    --accent:#2f6bd8; --accent-soft:#e6eefc; --warn:#cf4436; --ok:#2f8a55;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+  button,select,input{font:inherit;color:inherit}
+  header{height:58px;flex:none;display:flex;align-items:center;gap:10px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+  h1{font-size:18px;font-weight:650;margin:0;letter-spacing:.2px;flex:1;white-space:nowrap}
+  h1 span{color:var(--muted);font-weight:450;font-size:13px;margin-left:10px}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;line-height:1.2;white-space:nowrap}
+  .btn:hover{border-color:#c9c1b1;background:#fdfcfa}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#285fc2}
+  .btn.icon{padding:6px 9px;font-size:15px}
+  .btn.small{padding:4px 9px;font-size:12.5px}
+  .btn.danger{color:var(--warn)}
+  select.btn{padding-right:28px;appearance:none;-webkit-appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2370737a' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;max-width:230px}
+  .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+  .menu-wrap{position:relative}
+  .menu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(40,35,25,.14);padding:6px;min-width:220px;z-index:20;display:none}
+  .menu.open{display:block}
+  .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;cursor:pointer}
+  .menu button:hover{background:#f4f1ea}
+  .menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+
+  main{flex:1;display:flex;min-height:0}
+  aside{flex:none;background:var(--panel);overflow:auto}
+  #catalog{width:250px;border-left:1px solid var(--line);padding:14px 14px 20px}
+  #side{width:270px;border-right:1px solid var(--line);padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:650;margin:6px 0 8px}
+  .hint{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .card{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 6px 6px;text-align:center;cursor:grab;user-select:none;touch-action:none;transition:border-color .12s,box-shadow .12s}
+  .card:hover{border-color:#c9c1b1;box-shadow:0 2px 8px rgba(40,35,25,.07)}
+  .card svg{width:100%;height:34px;display:block;pointer-events:none}
+  .card .nm{font-size:12.5px;font-weight:550;margin-top:4px;line-height:1.2}
+  .card .sz{font-size:11px;color:var(--muted)}
+
+  #stage{flex:1;min-width:0;position:relative;padding:12px}
+  #plan{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+  .item{cursor:grab}
+  .dragging .item, .dragging{cursor:grabbing !important}
+  .wall-hit{cursor:pointer;fill:transparent}
+  .wall-hit:hover + .wall-hover, .wall-hover.on{opacity:1}
+  .wall-hover{opacity:0;pointer-events:none;transition:opacity .12s}
+
+  .box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .box h2{margin-top:0}
+  .sel-name{font-size:16px;font-weight:650;margin:0 0 8px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+  .row .lbl{color:var(--muted);font-size:13px}
+  .stepper{display:flex;align-items:center;gap:6px}
+  .stepper b{min-width:62px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+  .actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .wallrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:13px}
+  .status{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+  .dot{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none}
+  .status ul{margin:4px 0 0;padding-left:16px;color:var(--muted)}
+  .status li{margin:2px 0}
+  .keys{font-size:12.5px;display:grid;grid-template-columns:auto 1fr;gap:5px 10px;align-items:center}
+  kbd{font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f4f1ea;border:1px solid #ddd5c6;border-bottom-width:2px;border-radius:5px;padding:3px 6px;white-space:nowrap;justify-self:start}
+  .check{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0;cursor:pointer}
+  .check input{accent-color:var(--accent);width:15px;height:15px}
+
+  dialog{border:0;border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(30,25,15,.25);width:360px}
+  dialog::backdrop{background:rgba(35,30,20,.25)}
+  dialog h3{margin:0 0 6px;font-size:17px}
+  dialog p{margin:0 0 12px;color:var(--muted)}
+  dialog input[type=text]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+  dialog input[type=text]:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+  .choices label{display:flex;gap:8px;align-items:center;margin:6px 0;cursor:pointer}
+  .choices{margin-bottom:12px}
+  dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding:0}
+
+  #printTitle{display:none}
+  @media print{
+    @page{size:portrait;margin:12mm}
+    body{background:#fff;overflow:visible;height:auto}
+    header,aside{display:none !important}
+    #printTitle{display:block;font-size:18px;font-weight:650;text-align:center;margin:0 0 8px}
+    main{display:block}
+    #stage{padding:0;height:92vh}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mom's Kitchen Planner</h1>
+  <button class="btn icon" id="undoBtn" title="Undo (Ctrl+Z)">↶</button>
+  <button class="btn icon" id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷</button>
+  <div class="sep"></div>
+  <select class="btn" id="layoutSel" title="Your saved layouts"></select>
+  <button class="btn" id="newBtn">New layout</button>
+  <div class="menu-wrap">
+    <button class="btn icon" id="moreBtn" title="More">⋯</button>
+    <div class="menu" id="moreMenu">
+      <button data-act="rename">Rename this layout</button>
+      <button data-act="reset">Start this layout over</button>
+      <button data-act="delete">Delete this layout</button>
+      <hr>
+      <button data-act="print">Print this layout</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <aside id="side">
+    <div class="box">
+      <h2>Key</h2>
+      <div class="keys" id="keys"></div>
+      <div style="margin-top:12px">
+        <label class="check"><input type="checkbox" id="optPlumbing"> Show where plumbing is today</label>
+        <label class="check"><input type="checkbox" id="optWarn"> Show walkway warnings</label>
+      </div>
+    </div>
+    <div class="box" id="selBox"></div>
+  </aside>
+  <section id="stage">
+    <div id="printTitle"></div>
+    <svg id="plan" viewBox="-19 -22 216 298" preserveAspectRatio="xMidYMid meet" aria-label="Floor plan"></svg>
+  </section>
+
+  <aside id="catalog">
+    <p class="hint">Drag a piece onto the floor plan, or click it to drop it in.</p>
+    <div id="catalogList"></div>
+  </aside>
+
+</main>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgMsg"></p>
+    <input type="text" id="dlgInput" autocomplete="off">
+    <div class="choices" id="dlgChoices"></div>
+    <menu>
+      <button class="btn" value="cancel" id="dlgCancel">Cancel</button>
+      <button class="btn primary" value="ok" id="dlgOk">OK</button>
+    </menu>
+  </form>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  The house. All measurements are in inches. (0,0) is the top-left
+ *  corner of the kitchen; x runs right, y runs down.
+ * ------------------------------------------------------------------ */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const GRID = 3;          // pieces snap to a 3-inch grid
+const CLEAR = 36;        // walkways narrower than this get flagged
+const MIN_GAP = 12;      // gaps smaller than this aren't walkways
+const W = 162, H = 246;  // overall footprint: 13'6" x 20'6"
+const FLOOR = [{x:0,y:0,w:120,h:246},{x:0,y:39,w:162,h:207}];
+const FLOOR_PTS = '0,0 120,0 120,39 162,39 162,246 0,246';
+const STAIR = {x:120,y:237,w:42,h:9};
+const PLUMBING = {x:0,y:42,w:24,h:60};
+const FRIDGE_WATER = {x:87,y:93,w:33,h:33};   // fridge's spot today, water line at the back
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
+
+// Walls. "ext" walls are drawn outward from the room; the rest are centered.
+const WALLS = [
+  {id:'top',       a:[0,0],    b:[120,0],   ext:'up',   win:[32,80]},
+  {id:'kRightExt', a:[120,0],  b:[120,39],  ext:'rightK'},
+  {id:'kStub',     a:[120,39], b:[120,60],  removable:true, name:'Entry wall'},
+  {id:'shortWall', a:[120,90], b:[120,126], removable:true, name:'Short wall by the fridge'},
+  {id:'middle',    a:[0,126],  b:[120,126], removable:true, name:'Middle wall', pass:[12,78]},
+  {id:'left',      a:[0,0],    b:[0,246],   ext:'left'},
+  {id:'right1',    a:[162,39], b:[162,129], ext:'right'},
+  {id:'right2',    a:[162,159],b:[162,246], ext:'right'},
+  {id:'bottom',    a:[0,246],  b:[120,246], ext:'down', pass:[0,108]},
+];
+
+// Spaces that need to stay clear.
+const ZONES = [
+  {id:'kdoor', name:'kitchen doorway', x:96, y:60, w:48, h:30},
+  {id:'bdoor', name:'bedroom doorway', x:138, y:129, w:24, h:30},
+  {id:'stair', name:'top of the stair', x:120, y:213, w:42, h:24},
+  {id:'front', name:'front door swing', disc:{cx:162, cy:39, r:42}},
+];
+
+/* ------------------------------------------------------------------ *
+ *  The catalog. w = width (along the wall), d = depth (out from it).
+ *  rw / rd / rs = [min, max, step] for resizing width / depth / both.
+ * ------------------------------------------------------------------ */
+const TYPES = {
+  counter:  {name:'Counter',        sub:'base cabinets', w:36, d:24, rw:[9,144,3], style:'cab',  label:'Counter', seatable:true},
+  sink:     {name:'Sink',           w:36, d:24, rw:[24,48,3], style:'cab', label:'Sink'},
+  dw:       {name:'Dishwasher',     w:24, d:24, rw:[18,24,6], style:'app', label:'DW'},
+  range:    {name:'Range',          w:30, d:26, rw:[30,36,6], style:'app', label:'Range'},
+  fridge:   {name:'Refrigerator',   w:36, d:30, rw:[30,36,3], rd:[30,36,3], style:'app', label:'Fridge'},
+  pantry:   {name:'Pantry',         sub:'tall cabinet', w:24, d:24, rw:[12,48,3], rd:[12,24,3], style:'cab', label:'Pantry'},
+  island:   {name:'Island',         w:72, d:36, rw:[36,120,3], rd:[24,60,3], style:'cab', label:'Island', seatable:true},
+  upper:    {name:'Upper cabinet',  w:30, d:12, rw:[9,144,3], rd:[12,24,3], style:'upper', layer:'upper'},
+  table:    {name:'Table',          w:60, d:36, rw:[36,108,3], rd:[30,48,3], style:'wood', label:'Table', seatable:true},
+  oval:     {name:'Circular table', w:42, d:54, rw:[30,72,3], rd:[30,84,3], style:'wood', label:'Table', seatable:true},
+  chair:    {name:'Chair',          w:18, d:18, rw:[15,24,3], rd:[15,24,3], style:'wood', seat:true, noClear:true},
+  stool:    {name:'Stool',          w:15, d:15, rs:[12,18,3], style:'wood', seat:true, noClear:true},
+  shelf:    {name:'Shelf',          w:18, d:18, rw:[12,72,3], rd:[12,24,3], style:'wood', label:'Shelf'},
+  lamp:     {name:'Floor lamp',     w:15, d:15, style:'lamp', noClear:true},
+};
+const GROUPS = [
+  ['Kitchen', ['counter','sink','dw','range','fridge','pantry','island','upper']],
+  ['Dining', ['table','oval','chair','stool','shelf','lamp']],
+];
+const STY = {
+  cab:  {fill:'#efe5d3', stroke:'#86765c'},
+  app:  {fill:'#e7eaee', stroke:'#626c78'},
+  wood: {fill:'#eddcc4', stroke:'#8d7152'},
+  upper:{fill:'rgba(47,107,216,0.06)', stroke:'#4a68a6'},
+  lamp: {fill:'#fbf0cb', stroke:'#9c8443'},
+};
+
+/* rot: 0 = back of the piece faces up, 90 = back faces right,
+ * 180 = back faces down, 270 = back faces left. */
+let idSeq = 0;
+const newId = () => 'p' + Date.now().toString(36) + (idSeq++).toString(36);
+const P = (type, x, y, w, d, rot) => ({id:newId(), type, x, y, w, d, rot});
+
+function todaysKitchen(){
+  return {
+    walls:{middle:true, shortWall:true},
+    items:[
+      P('range',   0,   0, 30, 26, 270),
+      P('counter', 0,  30, 12, 24, 270),
+      P('dw',      0,  42, 24, 24, 270),
+      P('sink',    0,  66, 36, 24, 270),
+      P('counter', 0, 102, 87, 24, 180),
+      P('fridge', 87,  93, 33, 33, 180),
+      P('pantry', 96,   0, 24, 24, 90),
+      P('counter',96,  24, 24, 24, 90),
+      P('oval',   48, 162, 42, 54, 0),
+      P('chair',  30, 165, 18, 18, 270),
+      P('chair',  30, 195, 18, 18, 270),
+      P('chair',  90, 165, 18, 18, 90),
+      P('chair',  90, 195, 18, 18, 90),
+      P('lamp',    6, 135, 15, 15, 0),
+      P('shelf',   3, 222, 18, 18, 0),
+    ]
+  };
+}
+function emptyRoom(){ return {walls:{middle:true, shortWall:true}, items:[]}; }
+
+/* ------------------------------------------------------------------ *
+ *  Helpers
+ * ------------------------------------------------------------------ */
+const $ = s => document.querySelector(s);
+const clone = o => JSON.parse(JSON.stringify(o));
+const snap = v => Math.round(v / GRID) * GRID;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function el(tag, attrs, parent){
+  const e = document.createElementNS(SVGNS, tag);
+  if (attrs) for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function fmt(n){
+  n = Math.round(n);
+  if (n < 48) return n + '″';
+  const f = Math.floor(n / 12), i = n % 12;
+  return i ? `${f}′ ${i}″` : `${f}′`;
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const bbox = it => (it.rot % 180 === 0) ? {x:it.x, y:it.y, w:it.w, h:it.d} : {x:it.x, y:it.y, w:it.d, h:it.w};
+const layerOf = it => TYPES[it.type].layer || 'floor';
+const overlapLen = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1);
+const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const inside = (r, o) => r.x >= o.x && r.y >= o.y && r.x + r.w <= o.x + o.w && r.y + r.h <= o.y + o.h;
+const insideFloor = r => FLOOR.some(f => inside(r, f));
+const pointInFloor = (x, y) => FLOOR.some(f => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h);
+function rectHitsDisc(r, c){
+  const px = clamp(c.cx, r.x, r.x + r.w), py = clamp(c.cy, r.y, r.y + r.h);
+  return Math.hypot(px - c.cx, py - c.cy) < c.r - 0.01;
+}
+function wallPresent(w, state){ return !w.removable || state.walls[w.id] !== false; }
+function wallRect(w){ // zero-thickness rect for geometry
+  const x = Math.min(w.a[0], w.b[0]), y = Math.min(w.a[1], w.b[1]);
+  return {x, y, w:Math.abs(w.b[0] - w.a[0]), h:Math.abs(w.b[1] - w.a[1])};
+}
+function wallCrosses(r, w){ // does rect r cut through wall w?
+  const s = wallRect(w);
+  if (s.w === 0) return r.x < s.x && s.x < r.x + r.w && overlapLen(r.y, r.y + r.h, s.y, s.y + s.h) > 0;
+  return r.y < s.y && s.y < r.y + r.h && overlapLen(r.x, r.x + r.w, s.x, s.x + s.w) > 0;
+}
+function seatPair(a, b){
+  const ta = TYPES[a.type], tb = TYPES[b.type];
+  return (ta.seat && tb.seatable) || (tb.seat && ta.seatable);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Storage: layouts live in this browser. Backups go to a file.
+ * ------------------------------------------------------------------ */
+const STORE_KEY = 'momsKitchenPlanner.v1';
+let store;
+function loadStore(){
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && Array.isArray(s.layouts) && s.layouts.length) return s;
+  } catch (e) {}
+  const id = newId();
+  return {layouts:[{id, name:'My first layout', state:todaysKitchen()}], active:id, view:{plumbing:true, warn:true}};
+}
+function saveStore(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {}
+}
+store = loadStore();
+for (const l of store.layouts){
+  l.state.items = (l.state.items || []).filter(i => i.type === 'round' || TYPES[i.type]);
+  for (const i of l.state.items) if (i.type === 'round'){ i.type = 'oval'; }
+}
+store.view = Object.assign({plumbing:true, warn:true}, store.view);
+const activeLayout = () => store.layouts.find(l => l.id === store.active) || store.layouts[0];
+let state = activeLayout().state;
+
+let selectedId = null;
+let undoStack = [], redoStack = [];
+
+function pushHistory(){
+  undoStack.push(JSON.stringify(state));
+  if (undoStack.length > 200) undoStack.shift();
+  redoStack = [];
+}
+function setState(s){
+  state = s;
+  activeLayout().state = state;
+  if (selectedId && !state.items.some(i => i.id === selectedId)) selectedId = null;
+}
+function commit(){ activeLayout().state = state; saveStore(); render(); }
+function undo(){
+  if (!undoStack.length) return;
+  redoStack.push(JSON.stringify(state));
+  setState(JSON.parse(undoStack.pop()));
+  commit();
+}
+function redo(){
+  if (!redoStack.length) return;
+  undoStack.push(JSON.stringify(state));
+  setState(JSON.parse(redoStack.pop()));
+  commit();
+}
+
+/* ------------------------------------------------------------------ *
+ *  Fit checks: overlaps, doorways, walls, and tight walkways.
+ * ------------------------------------------------------------------ */
+function obstacles(excludeId, layer){
+  const list = [];
+  for (const w of WALLS) if (wallPresent(w, state)) list.push(Object.assign(wallRect(w), {wall:true}));
+  list.push(Object.assign({}, STAIR, {wall:true}));
+  for (const it of state.items){
+    if (it.id === excludeId || it.hidden) continue;
+    if ((layer || 'floor') !== layerOf(it)) continue;
+    if (!layer && TYPES[it.type].noClear) continue;
+    list.push(Object.assign(bbox(it), {item:it}));
+  }
+  return list;
+}
+
+function zoneRect(z){
+  if (z.id === 'kdoor' && WALLS.some(w => w.removable && !wallPresent(w, state)))
+    return Object.assign({}, z, {x:z.x + 12, w:z.w - 12});
+  return z;
+}
+function analyze(){
+  const bad = new Map();   // id -> reason
+  const issues = new Set();
+  const flag = (it, why, report = true) => { if (!bad.has(it.id)) bad.set(it.id, why); if (report) issues.add(why); };
+  const zonesHit = new Set();
+  const items = state.items.filter(i => !i.hidden);
+  for (const it of items){
+    const b = bbox(it), nm = TYPES[it.type].name;
+    if (!insideFloor(b)) { flag(it, `${nm} is outside the room`); continue; }
+    if (rectsOverlap(b, STAIR)) flag(it, `${nm} is on the stair`);
+    for (const w of WALLS) if (wallPresent(w, state) && wallCrosses(b, w)) { flag(it, `${nm} runs through a wall`); break; }
+    if (layerOf(it) === 'floor'){
+      for (const z of ZONES){
+        const hit = z.disc ? rectHitsDisc(b, z.disc) : rectsOverlap(b, zoneRect(z));
+        if (hit){ zonesHit.add(z.id); flag(it, `${nm} is in the ${z.name}`); }
+      }
+    }
+  }
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++){
+    const a = items[i], c = items[j];
+    if (layerOf(a) !== layerOf(c) || seatPair(a, c)) continue;
+    if (rectsOverlap(bbox(a), bbox(c))){
+      flag(a, `${TYPES[a.type].name} overlaps the ${TYPES[c.type].name.toLowerCase()}`);
+      flag(c, `${TYPES[c.type].name} overlaps the ${TYPES[a.type].name.toLowerCase()}`, false);
+    }
+  }
+
+  // Walkways: any gap between two things (pieces or walls) that's 1–3 ft.
+  const bands = [];
+  const obs = obstacles(null, null);
+  for (let i = 0; i < obs.length; i++) for (let j = i + 1; j < obs.length; j++){
+    const A = obs[i], B = obs[j];
+    if (A.wall && B.wall) continue;
+    let band = null;
+    const ox = overlapLen(A.x, A.x + A.w, B.x, B.x + B.w);
+    const oy = overlapLen(A.y, A.y + A.h, B.y, B.y + B.h);
+    if (ox >= 6){
+      const [t, u] = A.y < B.y ? [A, B] : [B, A];
+      const gap = u.y - (t.y + t.h);
+      if (gap >= MIN_GAP && gap < CLEAR) band = {x:Math.max(A.x, B.x), y:t.y + t.h, w:ox, h:gap, gap, vert:true};
+    } else if (oy >= 6){
+      const [l, r] = A.x < B.x ? [A, B] : [B, A];
+      const gap = r.x - (l.x + l.w);
+      if (gap >= MIN_GAP && gap < CLEAR) band = {x:l.x + l.w, y:Math.max(A.y, B.y), w:gap, h:oy, gap, vert:false};
+    }
+    if (!band) continue;
+    if (!pointInFloor(band.x + band.w / 2, band.y + band.h / 2)) continue;
+    if (obs.some((o, k) => k !== i && k !== j && rectsOverlap(o, band))) continue;
+    bands.push(band);
+  }
+  return {bad, issues, zonesHit, bands};
+}
+
+/* ------------------------------------------------------------------ *
+ *  Drawing
+ * ------------------------------------------------------------------ */
+const svg = $('#plan');
+let L = {};
+
+function drawShape(g, type, w, d){
+  const t = TYPES[type], s = STY[t.style], x = -w / 2, y = -d / 2;
+  const R = a => el('rect', Object.assign({fill:s.fill, stroke:s.stroke, 'stroke-width':0.55}, a), g);
+  const Ln = (x1, y1, x2, y2, extra) => el('line', Object.assign({x1, y1, x2, y2, stroke:s.stroke, 'stroke-width':0.4}, extra), g);
+  const C = a => el('circle', Object.assign({fill:s.fill, stroke:s.stroke, 'stroke-width':0.55}, a), g);
+  switch (type){
+    case 'counter':
+      R({x, y, width:w, height:d});
+      Ln(x + 0.8, y + d - 1.6, x + w - 0.8, y + d - 1.6, {opacity:.55});
+      break;
+    case 'sink': {
+      R({x, y, width:w, height:d});
+      const n = w >= 30 ? 2 : 1, m = 3, gap = 1.6, bw = (w - 2 * m - (n - 1) * gap) / n;
+      for (let i = 0; i < n; i++) el('rect', {x:x + m + i * (bw + gap), y:y + 4.5, width:bw, height:d - 8, rx:2, fill:'#fff', stroke:s.stroke, 'stroke-width':0.45}, g);
+      el('circle', {cx:0, cy:y + 2.3, r:1, fill:s.stroke}, g);
+      break;
+    }
+    case 'dw':
+      R({x, y, width:w, height:d});
+      Ln(x + 1, y + d - 2.4, x + w - 1, y + d - 2.4);
+      break;
+    case 'range': {
+      R({x, y, width:w, height:d});
+      const r = Math.min(w, d) / 7.5;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1])
+        el('circle', {cx:sx * w / 4.3, cy:sy * d / 4.8 + 0.6, r, fill:'none', stroke:s.stroke, 'stroke-width':0.45}, g);
+      break;
+    }
+    case 'fridge':
+      R({x, y, width:w, height:d});
+      Ln(x + 0.8, y + d - 3, x + w - 0.8, y + d - 3);
+      Ln(0, y + d - 3, 0, y + d);
+      break;
+    case 'pantry':
+      R({x, y, width:w, height:d});
+      Ln(x + 1.6, y + 1.6, x + w - 1.6, y + d - 1.6, {opacity:.5});
+      Ln(x + w - 1.6, y + 1.6, x + 1.6, y + d - 1.6, {opacity:.5});
+      break;
+    case 'island':
+      R({x, y, width:w, height:d, 'stroke-width':0.8});
+      el('rect', {x:x + 2, y:y + 2, width:w - 4, height:d - 4, fill:'none', stroke:s.stroke, 'stroke-width':0.35, 'stroke-dasharray':'1.5 1.2', opacity:.7}, g);
+      break;
+    case 'upper':
+      R({x:x + 0.3, y:y + 0.3, width:w - 0.6, height:d - 0.6, 'stroke-dasharray':'2.2 1.4', 'stroke-width':0.65});
+      break;
+    case 'table':
+      R({x, y, width:w, height:d, rx:2.5});
+      break;
+    case 'oval':
+      el('ellipse', {cx:0, cy:0, rx:w / 2 - 0.3, ry:d / 2 - 0.3, fill:s.fill, stroke:s.stroke, 'stroke-width':0.55}, g);
+      break;
+    case 'chair':
+      R({x:x + 1, y:y + 1, width:w - 2, height:d - 2, rx:2.5});
+      el('rect', {x:x + 1, y:y + 1, width:w - 2, height:3.2, rx:1.4, fill:s.stroke, opacity:.5}, g);
+      break;
+    case 'stool':
+      C({cx:0, cy:0, r:w / 2 - 0.5});
+      el('circle', {cx:0, cy:0, r:w / 2 - 3, fill:'none', stroke:s.stroke, 'stroke-width':0.35, opacity:.7}, g);
+      break;
+    case 'shelf':
+      R({x, y, width:w, height:d});
+      Ln(x + 1, y + d / 3, x + w - 1, y + d / 3, {opacity:.6});
+      Ln(x + 1, y + 2 * d / 3, x + w - 1, y + 2 * d / 3, {opacity:.6});
+      break;
+    case 'lamp':
+      C({cx:0, cy:0, r:w / 2 - 0.5});
+      el('circle', {cx:0, cy:0, r:1.6, fill:s.stroke}, g);
+      break;
+  }
+}
+
+function wallGeom(w){
+  // returns {x,y,w,h} of the drawn wall
+  const T = 5, t = 4, [ax, ay] = w.a, [bx, by] = w.b;
+  switch (w.ext){
+    case 'up':     return {x:ax - T, y:ay - T, w:bx - ax + 2 * T, h:T};
+    case 'down':   return {x:ax - T, y:ay, w:bx - ax + T, h:T};
+    case 'left':   return {x:ax - T, y:ay - T, w:T, h:by - ay + 2 * T};
+    case 'right':  return {x:ax, y:ay - (ay === 39 ? T : 0), w:T, h:by - ay + (ay === 39 ? T : 0) + (by === 246 ? T : 0)};
+    case 'rightK': return {x:ax - 2, y:ay - T, w:T + 1, h:by - ay + T};
+  }
+  if (ax === bx) return {x:ax - t / 2, y:ay, w:t, h:by - ay};
+  return {x:ax, y:ay - t / 2, w:bx - ax + t / 2, h:t};
+}
+
+function drawStatic(){
+  svg.innerHTML = '';
+  const defs = el('defs', null, svg);
+  const cp = el('clipPath', {id:'floorClip'}, defs);
+  el('polygon', {points:FLOOR_PTS}, cp);
+  const hatch = el('pattern', {id:'warnHatch', width:3, height:3, patternUnits:'userSpaceOnUse', patternTransform:'rotate(45)'}, defs);
+  el('rect', {width:3, height:3, fill:'rgba(207,68,54,0.10)'}, hatch);
+  el('line', {x1:0, y1:0, x2:0, y2:3, stroke:'rgba(207,68,54,0.35)', 'stroke-width':0.9}, hatch);
+
+  // floor + 1-ft grid
+  el('polygon', {points:FLOOR_PTS, fill:'#fffefb'}, svg);
+  const grid = el('g', {'clip-path':'url(#floorClip)', stroke:'#ece6da', 'stroke-width':0.35}, svg);
+  for (let x = 12; x < W; x += 12) el('line', {x1:x, y1:0, x2:x, y2:H}, grid);
+  for (let y = 12; y < H; y += 12) el('line', {x1:0, y1:y, x2:W, y2:y}, grid);
+
+  // room names (sit under everything)
+  const rn = el('g', {fill:'#cfc7b8', 'font-size':5.2, 'font-weight':600, 'letter-spacing':1.4, 'text-anchor':'middle', 'pointer-events':'none'}, svg);
+  el('text', {x:60, y:65}, rn).textContent = 'KITCHEN';
+  el('text', {x:60, y:190}, rn).textContent = 'DINING';
+  el('text', {x:141, y:118, 'font-size':4.2}, rn).textContent = 'ENTRY';
+
+  L.zones = el('g', null, svg);
+  L.walls = el('g', null, svg);
+  L.fixed = el('g', {'pointer-events':'none'}, svg);
+  L.floorItems = el('g', null, svg);
+  L.upperItems = el('g', null, svg);
+  L.overlay = el('g', {'pointer-events':'none'}, svg);
+  L.outside = el('g', {'pointer-events':'none'}, svg);
+
+  // stair
+  const st = el('g', null, L.fixed);
+  el('rect', {x:STAIR.x, y:STAIR.y, width:STAIR.w, height:STAIR.h + 13, fill:'#f1ede4', stroke:'#8d877c', 'stroke-width':0.45}, st);
+  for (let k = 1; k <= 2; k++) el('line', {x1:STAIR.x, y1:STAIR.y + 7.3 * k, x2:STAIR.x + STAIR.w, y2:STAIR.y + 7.3 * k, stroke:'#8d877c', 'stroke-width':0.4}, st);
+  el('line', {x1:STAIR.x, y1:STAIR.y, x2:STAIR.x + STAIR.w, y2:STAIR.y, stroke:'#5b5750', 'stroke-width':0.6}, st);
+
+  // labels outside the walls
+  const out = el('g', {fill:'#8b857a', 'font-size':4, 'text-anchor':'middle'}, L.outside);
+  el('text', {x:141, y:31}, out).textContent = 'Front door';
+  el('text', {x:56, y:258}, out).textContent = 'Pass-through to living room';
+  el('text', {x:141, y:265}, out).textContent = 'Stair down ↓';
+  const bt = el('text', {x:175, y:144, transform:'rotate(90 175 144)'}, out); bt.textContent = 'To bedrooms';
+  el('text', {x:56, y:-9}, out).textContent = 'Window';
+}
+
+function drawWalls(){
+  L.walls.innerHTML = '';
+  const WALL = '#34363b';
+  for (const w of WALLS){
+    const g = wallGeom(w), present = wallPresent(w, state);
+    const grp = el('g', null, L.walls);
+    if (present){
+      el('rect', {x:g.x, y:g.y, width:g.w, height:g.h, fill:WALL}, grp);
+      if (w.pass){
+        const horiz = w.a[1] === w.b[1];
+        if (horiz){
+          const pw = w.pass[1] - w.pass[0];
+          el('rect', {x:w.pass[0] + (w.pass[0] === 0 && w.ext ? 0 : 0), y:g.y + 0.6, width:pw, height:g.h - 1.2, fill:'#d8d2c6', stroke:'#8d877c', 'stroke-width':0.3}, grp);
+        }
+      }
+      if (w.win){
+        el('rect', {x:w.win[0], y:g.y, width:w.win[1] - w.win[0], height:g.h, fill:'#fff', stroke:WALL, 'stroke-width':0.4}, grp);
+        el('line', {x1:w.win[0], y1:g.y + g.h / 2, x2:w.win[1], y2:g.y + g.h / 2, stroke:WALL, 'stroke-width':0.4}, grp);
+      }
+    } else {
+      el('rect', {x:g.x, y:g.y, width:g.w, height:g.h, fill:'none', stroke:'#b7b0a3', 'stroke-width':0.45, 'stroke-dasharray':'1.6 1.2'}, grp);
+    }
+    if (w.removable){
+      const hit = el('rect', {x:g.x - 2.5, y:g.y - 2.5, width:g.w + 5, height:g.h + 5, class:'wall-hit', 'data-wall':w.id}, grp);
+      el('title', null, hit).textContent = present ? `${w.name}: click to take it out` : `${w.name}: click to put it back`;
+      el('rect', {x:g.x - 1, y:g.y - 1, width:g.w + 2, height:g.h + 2, rx:1, fill:'none', stroke:'#2f6bd8', 'stroke-width':0.9, class:'wall-hover'}, grp);
+    }
+  }
+  // front door: leaf swung open along the right wall, plus its swing arc
+  const d = el('g', {'pointer-events':'none'}, L.walls);
+  el('rect', {x:117, y:34, width:3, height:5, fill:WALL}, d);
+  el('line', {x1:120, y1:39, x2:160, y2:39, stroke:'#9a948a', 'stroke-width':0.35}, d);
+  el('path', {d:'M120 39 A42 42 0 0 0 162 81', fill:'none', stroke:'#9a948a', 'stroke-width':0.4, 'stroke-dasharray':'1.4 1'}, d);
+  el('rect', {x:160.2, y:39, width:1.8, height:42, fill:'#fff', stroke:WALL, 'stroke-width':0.5}, d);
+}
+
+function renderItem(it, parent, bad){
+  const t = TYPES[it.type], b = bbox(it), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const g = el('g', {class:'item', 'data-id':it.id, opacity:(dragState && dragState.off && dragState.id === it.id) ? 0.3 : null}, parent);
+  el('rect', {x:b.x, y:b.y, width:b.w, height:b.h, fill:'transparent'}, g);
+  const s = el('g', {transform:`translate(${cx} ${cy}) rotate(${it.rot})`}, g);
+  drawShape(s, it.type, it.w, it.d);
+  if (bad) el('rect', {x:b.x - 0.4, y:b.y - 0.4, width:b.w + 0.8, height:b.h + 0.8, rx:1, fill:'rgba(207,68,54,0.12)', stroke:'#cf4436', 'stroke-width':0.8, 'pointer-events':'none'}, g);
+  if (t.label){
+    let fs = 4.1;
+    const need = s2 => t.label.length * s2 * 0.58 + 2;
+    let vertical = false;
+    if (need(fs) > b.w){
+      if (b.h > b.w && need(fs) <= b.h) vertical = true;
+      else { fs = 3.2; if (need(fs) > b.w) vertical = b.h > b.w && need(fs) <= b.h; if (need(fs) > Math.max(b.w, b.h)) fs = 0; }
+    }
+    if (fs && Math.min(b.w, b.h) >= fs + 1.5){
+      const yOff = it.type === 'range' ? 0 : 0;
+      const tx = el('text', {x:cx, y:cy + yOff, 'font-size':fs, 'text-anchor':'middle', 'dominant-baseline':'central', fill:'#3b3d42', 'font-weight':550, 'pointer-events':'none', transform:vertical ? `rotate(-90 ${cx} ${cy})` : null, style:'paint-order:stroke', stroke:it.type === 'upper' ? 'none' : STY[t.style].fill, 'stroke-width':1.6}, g);
+      tx.textContent = t.label;
+    }
+  }
+}
+
+function drawMeasures(it){
+  const b = bbox(it), layer = layerOf(it);
+  const obs = obstacles(it.id, layer === 'upper' ? 'upper' : null)
+    .concat(layer === 'floor' ? state.items.filter(o => o.id !== it.id && TYPES[o.type].noClear && layerOf(o) === 'floor' && !o.hidden).map(o => bbox(o)) : []);
+  const g = el('g', null, L.overlay);
+  const dirs = [
+    {axis:'x', sign:-1}, {axis:'x', sign:1}, {axis:'y', sign:-1}, {axis:'y', sign:1}
+  ];
+  for (const dir of dirs){
+    let best = null;
+    for (const o of obs){
+      if (dir.axis === 'x'){
+        const ov = overlapLen(b.y, b.y + b.h, o.y, o.y + o.h); if (ov <= 0) continue;
+        const dist = dir.sign < 0 ? b.x - (o.x + o.w) : o.x - (b.x + b.w);
+        if (dist < -0.01) continue;
+        if (!best || dist < best.dist) best = {dist, m:(Math.max(b.y, o.y) + Math.min(b.y + b.h, o.y + o.h)) / 2};
+      } else {
+        const ov = overlapLen(b.x, b.x + b.w, o.x, o.x + o.w); if (ov <= 0) continue;
+        const dist = dir.sign < 0 ? b.y - (o.y + o.h) : o.y - (b.y + b.h);
+        if (dist < -0.01) continue;
+        if (!best || dist < best.dist) best = {dist, m:(Math.max(b.x, o.x) + Math.min(b.x + b.w, o.x + o.w)) / 2};
+      }
+    }
+    if (!best || best.dist < 1 || best.dist > 200) continue;
+    let x1, y1, x2, y2;
+    if (dir.axis === 'x'){ y1 = y2 = best.m; x1 = dir.sign < 0 ? b.x : b.x + b.w; x2 = x1 + dir.sign * best.dist; }
+    else { x1 = x2 = best.m; y1 = dir.sign < 0 ? b.y : b.y + b.h; y2 = y1 + dir.sign * best.dist; }
+    const tight = best.dist >= MIN_GAP && best.dist < CLEAR && layer === 'floor';
+    const col = tight ? '#cf4436' : '#2f6bd8';
+    el('line', {x1, y1, x2, y2, stroke:col, 'stroke-width':0.45, 'stroke-dasharray':'1.2 0.9'}, g);
+    for (const [px, py] of [[x1, y1], [x2, y2]]){
+      if (dir.axis === 'x') el('line', {x1:px, y1:py - 1.6, x2:px, y2:py + 1.6, stroke:col, 'stroke-width':0.45}, g);
+      else el('line', {x1:px - 1.6, y1:py, x2:px + 1.6, y2:py, stroke:col, 'stroke-width':0.45}, g);
+    }
+    const t = el('text', {x:(x1 + x2) / 2, y:(y1 + y2) / 2, 'font-size':3.6, 'text-anchor':'middle', 'dominant-baseline':'central', fill:col, 'font-weight':650, style:'paint-order:stroke', stroke:'#fffefb', 'stroke-width':1.8}, g);
+    t.textContent = fmt(best.dist);
+  }
+}
+
+let dragState = null;   // {id, offX, offY, moved, pushed}
+let lastAnalysis = null;
+
+function render(){
+  const res = analyze();
+  lastAnalysis = res;
+  drawWalls();
+
+  // doorway zones only show up when something is blocking them
+  L.zones.innerHTML = '';
+  for (const z of ZONES){
+    if (!res.zonesHit.has(z.id) || z.id === 'stair' && false) continue;
+    if (z.disc) el('path', {d:`M120 39 L162 39 L162 81 A42 42 0 0 1 120 39 Z`, fill:'url(#warnHatch)'}, L.zones);
+    else { const r = zoneRect(z); el('rect', {x:r.x, y:r.y, width:r.w, height:r.h, fill:'url(#warnHatch)'}, L.zones); }
+  }
+
+  L.floorItems.innerHTML = ''; L.upperItems.innerHTML = ''; L.overlay.innerHTML = '';
+  for (const it of state.items){
+    if (it.hidden) continue;
+    renderItem(it, layerOf(it) === 'upper' ? L.upperItems : L.floorItems, res.bad.has(it.id));
+  }
+
+  // where the plumbing is today
+  if (store.view.plumbing){
+    const p = el('g', null, L.overlay);
+    el('line', {x1:-9, y1:PLUMBING.y, x2:-9, y2:PLUMBING.y + PLUMBING.h, stroke:'#2f7fd0', 'stroke-width':0.5}, p);
+    el('line', {x1:-10.5, y1:PLUMBING.y, x2:-7.5, y2:PLUMBING.y, stroke:'#2f7fd0', 'stroke-width':0.5}, p);
+    el('line', {x1:-10.5, y1:PLUMBING.y + PLUMBING.h, x2:-7.5, y2:PLUMBING.y + PLUMBING.h, stroke:'#2f7fd0', 'stroke-width':0.5}, p);
+    const f = FRIDGE_WATER;
+    el('circle', {cx:f.x + f.w / 2, cy:f.y + f.h - 2.5, r:1.6, fill:'#2f7fd0', stroke:'#fffefb', 'stroke-width':0.6}, p);
+    const wl = el('text', {x:f.x + f.w / 2, y:f.y + f.h - 5.8, 'font-size':3.2, fill:'#2f7fd0', 'text-anchor':'middle', 'font-weight':600, style:'paint-order:stroke', stroke:'#fffefb', 'stroke-width':1.4}, p);
+    wl.textContent = 'Water line';
+    const cy = PLUMBING.y + PLUMBING.h / 2;
+    const t = el('text', {x:-12.5, y:cy, 'font-size':3.6, fill:'#2f7fd0', 'text-anchor':'middle', transform:`rotate(-90 -12.5 ${cy})`, 'font-weight':550}, p);
+    t.textContent = 'Plumbing today';
+  }
+
+  // tight walkways
+  if (store.view.warn){
+    for (const bnd of res.bands){
+      el('rect', {x:bnd.x, y:bnd.y, width:bnd.w, height:bnd.h, fill:'url(#warnHatch)'}, L.overlay);
+      if (Math.max(bnd.w, bnd.h) >= 10){
+        const t = el('text', {x:bnd.x + bnd.w / 2, y:bnd.y + bnd.h / 2, 'font-size':3.6, 'text-anchor':'middle', 'dominant-baseline':'central', fill:'#b23a2e', 'font-weight':650, style:'paint-order:stroke', stroke:'#fffefb', 'stroke-width':1.6}, L.overlay);
+        t.textContent = fmt(bnd.gap);
+      }
+    }
+  }
+
+  // selection
+  const sel = selItem();
+  if (sel){
+    const b = bbox(sel);
+    el('rect', {x:b.x - 1, y:b.y - 1, width:b.w + 2, height:b.h + 2, rx:1.2, fill:'none', stroke:'#2f6bd8', 'stroke-width':0.9}, L.overlay);
+    if (dragState && dragState.off){}
+    else if (dragState && dragState.moved) drawMeasures(sel);
+    else {
+      const above = b.y > 9;
+      const t = el('text', {x:b.x + b.w / 2, y:above ? b.y - 3.4 : b.y + b.h + 4.6, 'font-size':3.7, 'text-anchor':'middle', fill:'#2f6bd8', 'font-weight':650, style:'paint-order:stroke', stroke:'#fffefb', 'stroke-width':1.8}, L.overlay);
+      t.textContent = `${fmt(sel.w)} × ${fmt(sel.d)}`;
+    }
+  }
+
+  renderPanels(res);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Side panels
+ * ------------------------------------------------------------------ */
+const selItem = () => state.items.find(i => i.id === selectedId && !i.hidden) || null;
+
+function renderPanels(res){
+  const box = $('#selBox'), it = selItem();
+  if (!it){
+    box.innerHTML = `<h2>Selected</h2><p class="hint" style="margin:0">Click a piece to select it.</p>`;
+  } else {
+    const t = TYPES[it.type];
+    let rows = '';
+    const stepRow = (label, key, val, rng) => {
+      const [mn, mx] = rng;
+      return `<div class="row"><span class="lbl">${label}</span><span class="stepper">
+        <button class="btn small" data-size="${key}" data-dir="-1" ${val <= mn ? 'disabled' : ''}>−</button>
+        <b>${fmt(val)}</b>
+        <button class="btn small" data-size="${key}" data-dir="1" ${val >= mx ? 'disabled' : ''}>+</button></span></div>`;
+    };
+    if (t.rs) rows += stepRow('Size', 's', it.w, t.rs);
+    else {
+      rows += t.rw ? stepRow('Width', 'w', it.w, t.rw) : `<div class="row"><span class="lbl">Width</span><b>${fmt(it.w)}</b></div>`;
+      rows += t.rd ? stepRow('Depth', 'd', it.d, t.rd) : `<div class="row"><span class="lbl">Depth</span><b>${fmt(it.d)}</b></div>`;
+    }
+    const why = res.bad.get(it.id);
+    box.innerHTML = `<h2>Selected</h2><p class="sel-name">${esc(t.name)}</p>${rows}
+      ${why ? `<p class="hint" style="color:var(--warn);margin:8px 0 0">${esc(why)}.</p>` : ''}`;
+  }
+
+  $('#undoBtn').disabled = !undoStack.length;
+  $('#redoBtn').disabled = !redoStack.length;
+}
+
+function renderKeys(){
+  const k = [
+    ['Drag', 'Move a piece'],
+    ['R', 'Rotate'],
+    ['Delete', 'Remove'],
+    ['D', 'Duplicate'],
+    ['← ↑ → ↓', 'Nudge 3″'],
+    ['Click wall', 'Take out / put back'],
+    [`${MOD} Z`, 'Undo'],
+  ];
+  $('#keys').innerHTML = k.map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join('') +
+    `<span style="grid-column:1/-1;color:var(--muted);margin-top:4px">Click twice on an upper cabinet to grab what's underneath.</span>`;
+}
+
+function renderCatalog(){
+  const list = $('#catalogList');
+  list.innerHTML = '';
+  for (const [title, types] of GROUPS){
+    const h = document.createElement('h2'); h.textContent = title; list.appendChild(h);
+    const cards = document.createElement('div'); cards.className = 'cards'; list.appendChild(cards);
+    for (const type of types){
+      const t = TYPES[type];
+      const c = document.createElement('div');
+      c.className = 'card'; c.dataset.type = type; c.title = `Drag onto the plan`;
+      const pad = 3, vw = t.w + pad * 2, vh = t.d + pad * 2;
+      const ic = el('svg', {viewBox:`${-vw / 2} ${-vh / 2} ${vw} ${vh}`, preserveAspectRatio:'xMidYMid meet'});
+      drawShape(ic, type, t.w, t.d);
+      c.appendChild(ic);
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = t.name; c.appendChild(nm);
+      const sz = document.createElement('div'); sz.className = 'sz';
+      sz.textContent = `${fmt(t.w)} × ${fmt(t.d)}`;
+      c.appendChild(sz);
+      cards.appendChild(c);
+    }
+  }
+}
+
+function renderLayoutSel(){
+  const sel = $('#layoutSel');
+  sel.innerHTML = store.layouts.map(l => `<option value="${l.id}" ${l.id === store.active ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+  $('#printTitle').textContent = `Mom's Kitchen Planner — ${activeLayout().name}`;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Editing actions
+ * ------------------------------------------------------------------ */
+
+function placeWithin(it){
+  const b = bbox(it);
+  it.x = clamp(snap(it.x), 0, W - b.w);
+  it.y = clamp(snap(it.y), 0, H - b.h);
+}
+
+function rotateSel(){
+  const it = selItem(); if (!it) return;
+  pushHistory();
+  const b = bbox(it), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  it.rot = (it.rot + 90) % 360;
+  const nb = bbox(it);
+  it.x = cx - nb.w / 2; it.y = cy - nb.h / 2;
+  placeWithin(it);
+  commit();
+}
+function removeSel(){
+  const it = selItem(); if (!it) return;
+  pushHistory();
+  state.items = state.items.filter(i => i.id !== it.id);
+  selectedId = null;
+  commit();
+}
+function fitsAt(it){
+  const b = bbox(it);
+  if (!insideFloor(b) || rectsOverlap(b, STAIR)) return false;
+  for (const w of WALLS) if (wallPresent(w, state) && wallCrosses(b, w)) return false;
+  if (layerOf(it) === 'floor') for (const z of ZONES) if (z.disc ? rectHitsDisc(b, z.disc) : rectsOverlap(b, zoneRect(z))) return false;
+  for (const o of state.items){
+    if (o.id === it.id || o.hidden || layerOf(o) !== layerOf(it) || seatPair(o, it)) continue;
+    if (rectsOverlap(b, bbox(o))) return false;
+  }
+  return true;
+}
+function dupSel(){
+  const it = selItem(); if (!it) return;
+  pushHistory();
+  const c = Object.assign(clone(it), {id:newId()});
+  const b = bbox(it);
+  const tries = [[b.w, 0], [0, b.h], [-b.w, 0], [0, -b.h]];
+  let placed = false;
+  for (const [dx, dy] of tries){
+    c.x = it.x + dx; c.y = it.y + dy;
+    if (fitsAt(c)){ placed = true; break; }
+  }
+  if (!placed){ c.x = it.x + 6; c.y = it.y + 6; placeWithin(c); }
+  state.items.push(c);
+  selectedId = c.id;
+  commit();
+}
+function nudge(dx, dy){
+  const it = selItem(); if (!it) return;
+  pushHistory();
+  it.x += dx; it.y += dy;
+  placeWithin(it);
+  commit();
+}
+function resizeSel(key, dir){
+  const it = selItem(); if (!it) return;
+  const t = TYPES[it.type];
+  pushHistory();
+  if (key === 's'){ const [mn, mx, st] = t.rs; it.w = it.d = clamp(it.w + dir * st, mn, mx); }
+  else { const [mn, mx, st] = key === 'w' ? t.rw : t.rd; it[key] = clamp(it[key] + dir * st, mn, mx); }
+  placeWithin(it);
+  commit();
+}
+function toggleWall(id){
+  const w = WALLS.find(x => x.id === id); if (!w) return;
+  pushHistory();
+  const on = wallPresent(w, state);
+  state.walls[id] = !on;
+  commit();
+}
+
+function findFreeSpot(it, cx, cy){
+  const b = bbox(it);
+  const spots = [];
+  for (let y = 0; y <= H - b.h; y += 6) for (let x = 0; x <= W - b.w; x += 6)
+    spots.push([x, y, Math.hypot(x + b.w / 2 - cx, y + b.h / 2 - cy)]);
+  spots.sort((a, c) => a[2] - c[2]);
+  for (const [x, y] of spots){ it.x = x; it.y = y; if (fitsAt(it)) return true; }
+  it.x = cx - b.w / 2; it.y = cy - b.h / 2; placeWithin(it);
+  return false;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Mouse / touch
+ * ------------------------------------------------------------------ */
+// is the pointer off the floor plan? (walls count as on it)
+function offPlan(e, p){
+  const r = svg.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return true;
+  return !FLOOR.some(f => p.x >= f.x - 6 && p.x <= f.x + f.w + 6 && p.y >= f.y - 6 && p.y <= f.y + f.h + 6);
+}
+function svgPoint(e){
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function itemsAt(p){
+  const hits = state.items.filter(it => {
+    if (it.hidden) return false;
+    const b = bbox(it);
+    return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+  });
+  // topmost first: uppers above floor pieces, later pieces above earlier ones
+  return hits.sort((a, b) => {
+    const la = layerOf(a) === 'upper' ? 1 : 0, lb = layerOf(b) === 'upper' ? 1 : 0;
+    if (la !== lb) return lb - la;
+    return state.items.indexOf(b) - state.items.indexOf(a);
+  });
+}
+
+let downInfo = null;
+svg.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const p = svgPoint(e);
+  const hits = itemsAt(p);
+  const wallEl = e.target.closest && e.target.closest('[data-wall]');
+  downInfo = {x:e.clientX, y:e.clientY, hits, wasSelected:selectedId, wall:wallEl ? wallEl.dataset.wall : null};
+  if (hits.length){
+    const target = hits.find(h => h.id === selectedId) || hits[0];
+    selectedId = target.id;
+    const b = bbox(target);
+    dragState = {id:target.id, offX:p.x - b.x, offY:p.y - b.y, moved:false, pushed:false};
+    svg.setPointerCapture(e.pointerId);
+    document.body.classList.add('dragging');
+    render();
+  } else if (!wallEl){
+    if (selectedId){ selectedId = null; render(); }
+  }
+});
+svg.addEventListener('pointermove', e => {
+  if (!dragState) return;
+  if (!dragState.moved && Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) < 4) return;
+  const it = state.items.find(i => i.id === dragState.id); if (!it) return;
+  if (!dragState.pushed){ pushHistory(); dragState.pushed = true; }
+  dragState.moved = true;
+  const p = svgPoint(e);
+  const off = offPlan(e, p);
+  if (off !== !!dragState.off){ dragState.off = off; dragState.drawn = false; }
+  const nx = p.x - dragState.offX, ny = p.y - dragState.offY;
+  const ox = it.x, oy = it.y;
+  if (!off){ it.x = nx; it.y = ny; placeWithin(it); }
+  if (it.x !== ox || it.y !== oy || !dragState.drawn){ dragState.drawn = true; render(); }
+});
+function endDrag(e){
+  document.body.classList.remove('dragging');
+  if (dragState){
+    const ds = dragState; dragState = null;
+    if (ds.moved && ds.off){
+      state.items = state.items.filter(i => i.id !== ds.id);
+      selectedId = null;
+      commit();
+    }
+    else if (ds.moved){ commit(); }
+    else if (downInfo && downInfo.hits.length > 1 && downInfo.wasSelected === ds.id){
+      // click again on stacked pieces: reach the one underneath
+      const i = downInfo.hits.findIndex(h => h.id === ds.id);
+      selectedId = downInfo.hits[(i + 1) % downInfo.hits.length].id;
+      render();
+    } else render();
+  } else if (downInfo && downInfo.wall && e.type === 'pointerup' &&
+             Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) < 4){
+    toggleWall(downInfo.wall);
+  }
+  downInfo = null;
+}
+svg.addEventListener('pointerup', endDrag);
+svg.addEventListener('pointercancel', endDrag);
+
+// dragging new pieces in from the catalog
+let creating = null;
+$('#catalogList').addEventListener('pointerdown', e => {
+  const card = e.target.closest('.card'); if (!card || e.button !== 0) return;
+  e.preventDefault();
+  creating = {type:card.dataset.type, x:e.clientX, y:e.clientY, started:false, item:null};
+});
+window.addEventListener('pointermove', e => {
+  if (!creating) return;
+  if (!creating.started){
+    if (Math.hypot(e.clientX - creating.x, e.clientY - creating.y) < 5) return;
+    creating.started = true;
+    pushHistory();
+    const t = TYPES[creating.type];
+    creating.item = P(creating.type, 0, 0, t.w, t.d, 0);
+    state.items.push(creating.item);
+    selectedId = creating.item.id;
+    document.body.classList.add('dragging');
+  }
+  const over = !offPlan(e, svgPoint(e));
+  const it = creating.item;
+  if (over){
+    const p = svgPoint(e), b = bbox(it);
+    it.hidden = false;
+    it.x = p.x - b.w / 2; it.y = p.y - b.h / 2; placeWithin(it);
+  } else it.hidden = true;
+  dragState = {id:it.id, moved:true, fake:true};
+  render();
+  dragState = null;
+});
+window.addEventListener('pointerup', e => {
+  if (!creating) return;
+  const c = creating; creating = null;
+  document.body.classList.remove('dragging');
+  if (!c.started){
+    // a plain click: drop it into an open spot
+    pushHistory();
+    const t = TYPES[c.type];
+    const it = P(c.type, 0, 0, t.w, t.d, 0);
+    const dining = GROUPS[1][1].includes(c.type);
+    findFreeSpot(it, 60, dining ? 186 : 63);
+    state.items.push(it);
+    selectedId = it.id;
+    commit();
+    return;
+  }
+  if (c.item.hidden){
+    state.items = state.items.filter(i => i !== c.item);
+    undoStack.pop();
+    selectedId = null;
+    render();
+  } else commit();
+});
+
+/* ------------------------------------------------------------------ *
+ *  Keyboard
+ * ------------------------------------------------------------------ */
+document.addEventListener('keydown', e => {
+  if ($('#dlg').open) return;
+  if (e.target.matches && e.target.matches('input, select, textarea')) return;
+  const mod = e.metaKey || e.ctrlKey, k = e.key;
+  if (mod && k.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k.toLowerCase() === 'y'){ e.preventDefault(); redo(); return; }
+  if (mod || e.altKey) return;
+  if (k === 'Escape'){ selectedId = null; render(); closeMenu(); return; }
+  if (!selItem()) return;
+  const step = e.shiftKey ? 12 : GRID;
+  switch (k){
+    case 'r': case 'R': rotateSel(); break;
+    case 'd': case 'D': dupSel(); break;
+    case 'Delete': case 'Backspace': e.preventDefault(); removeSel(); break;
+    case 'ArrowLeft':  e.preventDefault(); nudge(-step, 0); break;
+    case 'ArrowRight': e.preventDefault(); nudge(step, 0); break;
+    case 'ArrowUp':    e.preventDefault(); nudge(0, -step); break;
+    case 'ArrowDown':  e.preventDefault(); nudge(0, step); break;
+    default: return;
+  }
+});
+
+/* ------------------------------------------------------------------ *
+ *  Panel buttons
+ * ------------------------------------------------------------------ */
+$('#side').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.size) resizeSel(b.dataset.size, +b.dataset.dir);
+  else if (b.dataset.wall) toggleWall(b.dataset.wall);
+  else if (b.dataset.act === 'rotate') rotateSel();
+  else if (b.dataset.act === 'dup') dupSel();
+  else if (b.dataset.act === 'remove') removeSel();
+});
+$('#undoBtn').onclick = undo;
+$('#redoBtn').onclick = redo;
+$('#optPlumbing').checked = store.view.plumbing;
+$('#optWarn').checked = store.view.warn;
+$('#optPlumbing').onchange = e => { store.view.plumbing = e.target.checked; saveStore(); render(); };
+$('#optWarn').onchange = e => { store.view.warn = e.target.checked; saveStore(); render(); };
+
+/* ------------------------------------------------------------------ *
+ *  Layouts
+ * ------------------------------------------------------------------ */
+const dlg = $('#dlg');
+function ask({title, msg = '', input = null, choices = null, ok = 'OK', danger = false}){
+  return new Promise(resolve => {
+    $('#dlgTitle').textContent = title;
+    $('#dlgMsg').textContent = msg; $('#dlgMsg').style.display = msg ? '' : 'none';
+    const inp = $('#dlgInput');
+    inp.style.display = input === null ? 'none' : ''; inp.value = input || '';
+    const ch = $('#dlgChoices');
+    ch.innerHTML = choices ? choices.map((c, i) => `<label><input type="radio" name="dlgc" value="${c.value}" ${i === 0 ? 'checked' : ''}> ${esc(c.label)}</label>`).join('') : '';
+    const okb = $('#dlgOk'); okb.textContent = ok;
+    okb.style.background = danger ? 'var(--warn)' : ''; okb.style.borderColor = danger ? 'var(--warn)' : '';
+    dlg.returnValue = '';
+    dlg.showModal();
+    if (input !== null) setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    dlg.addEventListener('close', function h(){
+      dlg.removeEventListener('close', h);
+      const c = ch.querySelector('input:checked');
+      resolve({ok:dlg.returnValue === 'ok', value:inp.value.trim(), choice:c ? c.value : null});
+    });
+  });
+}
+$('#dlgInput').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); dlg.close('ok'); } });
+
+function switchLayout(id){
+  store.active = id;
+  state = activeLayout().state;
+  selectedId = null; undoStack = []; redoStack = [];
+  saveStore(); renderLayoutSel(); render();
+}
+$('#layoutSel').onchange = e => switchLayout(e.target.value);
+
+$('#newBtn').onclick = async () => {
+  const n = store.layouts.length + 1;
+  const r = await ask({title:'New layout', input:`Layout ${n}`, ok:'Create',
+    choices:[{value:'copy', label:'Copy this layout'}, {value:'today', label:"Freddy's current kitchen"}, {value:'empty', label:'Empty'}]});
+  if (!r.ok) return;
+  const s = r.choice === 'today' ? todaysKitchen() : r.choice === 'empty' ? emptyRoom() : clone(state);
+  s.items.forEach(i => { i.id = newId(); delete i.hidden; });
+  const id = newId();
+  store.layouts.push({id, name:r.value || `Layout ${n}`, state:s});
+  switchLayout(id);
+};
+
+const moreBtn = $('#moreBtn'), moreMenu = $('#moreMenu');
+function closeMenu(){ moreMenu.classList.remove('open'); }
+moreBtn.onclick = e => { e.stopPropagation(); moreMenu.classList.toggle('open'); };
+document.addEventListener('click', e => { if (!moreMenu.contains(e.target)) closeMenu(); });
+moreMenu.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  closeMenu();
+  const lay = activeLayout();
+  switch (b.dataset.act){
+    case 'rename': {
+      const r = await ask({title:'Rename layout', input:lay.name, ok:'Rename'});
+      if (r.ok && r.value){ lay.name = r.value; saveStore(); renderLayoutSel(); }
+      break;
+    }
+    case 'reset': {
+      const r = await ask({title:'Start this layout over?', msg:'You can undo this.', ok:'Start over',
+        choices:[{value:'today', label:"Freddy's current kitchen"}, {value:'empty', label:'Empty'}]});
+      if (!r.ok) return;
+      pushHistory();
+      setState(r.choice === 'empty' ? emptyRoom() : todaysKitchen());
+      selectedId = null; commit();
+      break;
+    }
+    case 'delete': {
+      if (store.layouts.length === 1){
+        const r = await ask({title:'This is your only layout', msg:'Start it over instead? You can undo that.', ok:'Start over'});
+        if (r.ok){ pushHistory(); setState(todaysKitchen()); commit(); }
+        return;
+      }
+      const r = await ask({title:'Delete this layout?', msg:`"${lay.name}" will be gone for good.`, ok:'Delete', danger:true});
+      if (!r.ok) return;
+      store.layouts = store.layouts.filter(l => l.id !== lay.id);
+      switchLayout(store.layouts[0].id);
+      break;
+    }
+    case 'print': selectedId = null; render(); setTimeout(() => window.print(), 50); break;
+  }
+});
+/* ------------------------------------------------------------------ */
+drawStatic();
+renderCatalog();
+renderKeys();
+renderLayoutSel();
+render();
+})();
+</script>
+</body>
+</html>
